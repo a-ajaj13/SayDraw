@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'saydraw_bridge = saydraw_control.saydraw_bridge:main',
+            'saydraw_controller = saydraw_control.saydraw_control_action_server:main',
         ],
     },
 )
