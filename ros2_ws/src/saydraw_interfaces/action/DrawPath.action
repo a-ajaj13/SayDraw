@@ -1,0 +1,19 @@
+# Goal
+Stroke[] strokes                  # in drawing order
+float32 canvas_width              # m, used for a bounds check
+float32 canvas_height             # m
+---
+# Result
+bool success
+string message                    # "done", or why it aborted or was canceled
+uint32 strokes_completed
+float32 elapsed_s
+---
+# Feedback
+uint32 stroke_index               # stroke being drawn now
+uint32 point_index                # target point inside that stroke
+float32 progress                  # 0.0–1.0, by path length
+bool pen_down
+float32 x                         # actual pen position (from the EKF), m
+float32 y
+float32 theta                     # rad
