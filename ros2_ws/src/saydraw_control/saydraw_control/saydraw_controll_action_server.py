@@ -18,6 +18,7 @@ from geometry_msgs.msg import Point
 
 CONTROL_PERIOD=0.02
 PEN_TIMEOUT = 5.0
+FEEDBACK_PERIOD = 0.1
 
 class Status(Enum):
     SUCCEEDED = "succeeded"
@@ -51,6 +52,8 @@ class SayDrawControlActionServer(Node):
         self.active_goal_handle = None
 
         self.pen_future_: Future | None = None
+        self.pen_wait_start_ = None
+        self.last_feedback_time_ = 0.0
 
         self.timer = self.create_timer(CONTROL_PERIOD, self.control_loop)
 
@@ -123,6 +126,26 @@ class SayDrawControlActionServer(Node):
     def callback_pose(self, pose):
         self.current_pose_ = pose
 
+    def publish_feedback(self):
+        if not self.active_goal_handle:
+            return
+        
+        now = time.monotonic()
+        if now - self.last_feedback_time_ < FEEDBACK_PERIOD:
+            return
+
+        feedback = DrawPath.Feedback()
+        feedback.pen_down = self.state_ == "draw"
+        feedback.point_index = self.point_index
+        feedback.stroke_index = self.stroke_index
+        feedback.progress = None
+        feedback.x = None
+        feedback.y = None
+        feedback.theta = None
+        
+        self.last_feedback_time_ = time.monotonic()
+        self.active_goal_handle.publish_feedback(feedback)
+
 
 
 
@@ -134,13 +157,12 @@ class SayDrawControlActionServer(Node):
         self.stop()
         self.state_="idle"
         self.pen_future_=None
+        self.pen_wait_start_=None
         if self.execution_future_ is not None and not self.execution_future_.done():
             self.execution_future_.set_result((status, message))
 
 
-    def request_pen(self, up: bool, timeout=10):
-        self.pen_time = time.monotonic() if not self.pen_time else self.pen_time
-
+    def request_pen(self, up: bool):
         if not self.set_pen_client_.service_is_ready():
             return
 
@@ -202,8 +224,16 @@ class SayDrawControlActionServer(Node):
         if self.active_goal_handle.is_cancel_requested:
             self.finish_execution(Status.CANCELED, "cancel requested")
             return
+        
+        self.publish_feedback()
 
         if self.state_ in ("pen_up", "pen_down"):
+            now = time.monotonic()
+            if self.pen_wait_start_ is None:
+                self.pen_wait_start_ = now
+            if now - self.pen_wait_start_ > PEN_TIMEOUT:
+                self.finish_execution(Status.ABORTED, f"set_pen: no response within {PEN_TIMEOUT}s")  
+                return 
             if self.pen_future_ is None:
                 self.request_pen(self.state_=="pen_up")
                 return
@@ -217,6 +247,7 @@ class SayDrawControlActionServer(Node):
                 self.finish_execution(Status.ABORTED, str(e))
                 return
             self.pen_future_ = None
+            self.pen_wait_start_ = None
             self.state_ = "travel" if self.state_=="pen_up" else "draw"
             return
 
