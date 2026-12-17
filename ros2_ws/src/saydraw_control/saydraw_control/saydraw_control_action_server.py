@@ -47,6 +47,7 @@ PEN_TIMEOUT = 5.0            # s, max wait for set_pen (service missing OR no an
 # ---------- canvas -> turtlesim ----------
 ARENA_MIN, ARENA_MAX = 1.0, 10.0   # turtlesim window is ~0..11, keep a margin from the walls
 FLIP_Y = False                      # True if the bridge sends SVG-style coords (y pointing DOWN)
+CANVAS_TOL = 1e-4                   # m; canvas size arrives as float32, points as float64
 
 # ---------- corner detection ----------
 CORNER_ANGLE = 0.5           # rad (~29 deg); a sharper turn than this = corner
@@ -188,6 +189,18 @@ class SayDrawControlActionServer(Node):
         if any(len(stroke.points) < 2 for stroke in goal.strokes):
             self.get_logger().warn("Rejected goal: every stroke needs at least 2 points")
             return GoalResponse.REJECT
+
+        # every point must be on the canvas (a goal sent from the CLI skips the backend's check)
+        # NaN / inf fail these comparisons too, so they get rejected here as well
+        max_x = goal.canvas_width + CANVAS_TOL
+        max_y = goal.canvas_height + CANVAS_TOL
+        for s, stroke in enumerate(goal.strokes):
+            for p in stroke.points:
+                if not (-CANVAS_TOL <= p.x <= max_x and -CANVAS_TOL <= p.y <= max_y):
+                    self.get_logger().warn(
+                        f"Rejected goal: stroke {s} has point ({p.x:.3f}, {p.y:.3f}) outside the "
+                        f"{goal.canvas_width:.3f} x {goal.canvas_height:.3f} canvas")
+                    return GoalResponse.REJECT
 
         self.busy_ = True        # claim the server NOW, before execute_callback runs
         return GoalResponse.ACCEPT
@@ -353,6 +366,13 @@ class SayDrawControlActionServer(Node):
     def finish_execution(self, status: Status, message: str):
         """Go idle and report the outcome to execute_callback. Safe to call more than once."""
         self.stop()
+        if self.execution_future_ is not None and not self.execution_future_.done():
+            # The 10 Hz feedback never sees the final pen-up, so send one last feedback now:
+            # the app then sees the real end state (pen up, final progress) and not a stale one.
+            try:
+                self.publish_feedback(force=True)
+            except Exception as e:
+                self.get_logger().warn(f"final feedback failed: {e!r}")   # never block the result
         self.state_ = "idle"
         self.heading_locked_ = False
         self.reset_pen_request()
@@ -493,9 +513,12 @@ class SayDrawControlActionServer(Node):
             done += progress_along(a, b, (self.current_pose_.x, self.current_pose_.y))
         return max(0.0, min(1.0, done / self.total_length_))
 
-    def publish_feedback(self):
+    def publish_feedback(self, force: bool = False):
+        """Rate-limited to FEEDBACK_PERIOD; force=True skips the limit (used once, at the end)."""
         now = time.monotonic()
-        if self.current_pose_ is None or now - self.last_feedback_time_ < FEEDBACK_PERIOD:
+        if self.active_goal_handle_ is None or self.current_pose_ is None:
+            return
+        if not force and now - self.last_feedback_time_ < FEEDBACK_PERIOD:
             return
         self.last_feedback_time_ = now
 
