@@ -2,8 +2,27 @@ ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
 ros2_ws/.venv/
+
 firmware/build/
 firmware/sdkconfig
+firmware/sdkconfig.old
 firmware/components/micro_ros_espidf_component/
+firmware/managed_components/
+
 backend/.venv
 .vscode/
+__pycache__/
+.env
+
+# python tool caches
+.pytest_cache/
+.ruff_cache/
+
+# ROS bags
+rosbag2_*/
+*.mcap
+*.db3
+
+# editor swap files
+*.swp
+
