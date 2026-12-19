@@ -31,8 +31,8 @@ Extra messages backend -> app (/ws/app), on top of everything the robot says:
   {"type": "status", ...GET /status...}             first message after connecting
   {"type": "robot_connected"} / {"type": "robot_disconnected"}
   {"type": "goal_sent", "strokes": [...], "canvas_width": .., "canvas_height": ..}
-  {"type": "agent_status", "thread_id": "..", "stage": "thinking" | "validating" | "retrying" | "done",
-   "text": ".."}
+  {"type": "agent_status", "thread_id": "..", "text": "..", "brief": null | "..", "attempt": 1,
+   "stage": "interviewing" | "planning" | "sketching" | "checking" | "fixing" | "done"}
 
 Units: metres, radians, seconds. Canvas origin = where the robot starts.
 
@@ -48,7 +48,7 @@ from pydantic import BaseModel, Field
 from app import chat
 from app.config import settings
 from app.robot import robot
-from app.svg_to_strokes import stroke_stats, svg_to_strokes
+from app.svg_to_strokes import join_strokes, stroke_stats, svg_to_strokes
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("saydraw")
@@ -92,8 +92,9 @@ class SvgRequest(BaseModel):
 def convert(req):
     """SvgRequest -> strokes, or a 422 with the reason."""
     try:
-        return svg_to_strokes(req.svg, req.canvas_width, req.canvas_height,
-                              step=req.step_mm / 1000, margin=req.margin_mm / 1000)
+        strokes = svg_to_strokes(req.svg, req.canvas_width, req.canvas_height,
+                                 step=req.step_mm / 1000, margin=req.margin_mm / 1000)
+        return join_strokes(strokes) if settings.pen_fixed else strokes
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 

@@ -8,12 +8,15 @@
 
 Every one of them answers with the same "chat view":
   {"thread_id": "...",
-   "status": "chatting" | "awaiting_approval" | "sent" | "rejected" | "failed" | "error",
+   "status": "chatting" | "generating" | "awaiting_approval" | "sent" | "rejected" | "failed" | "error",
    "reply": "latest assistant message (markdown)",
-   "proposal": null | {"id", "svg", "strokes", "stroke_count", "point_count",
-                       "draw_length_m", "travel_length_m", "canvas_width", "canvas_height"},
+   "suggestions": ["tappable", "chips"],       # for the latest assistant message
+   "brief": null | "one-line plan of the drawing",
+   "proposal": null | {"id", "title", "svg", "strokes", "stroke_count", "point_count", "draw_length_m",
+                       "travel_length_m", "est_minutes", "canvas_width", "canvas_height"},
    "messages": [{"role": "user" | "assistant", "text": "..."}, ...]}
 "proposal" is only set while status == "awaiting_approval".
+"generating" is only seen by GET /chat/{id} while a POST /chat is still drawing.
 """
 
 import asyncio
@@ -74,6 +77,8 @@ async def chat_view(thread_id):
         "thread_id": thread_id,
         "status": "awaiting_approval" if waiting else state["status"],
         "reply": state["reply"],
+        "suggestions": state.get("suggestions", []),
+        "brief": state.get("brief"),
         "proposal": state["proposal"] if waiting else None,
         "messages": state["messages"],
     }
@@ -104,7 +109,8 @@ async def chat(req: ChatRequest):
                     "llm_messages": [user_turn(req.message, req.canvas_width, req.canvas_height)],
                     "messages": [shown("user", req.message)],
                     "reply": "",
-                    "svg": "",
+                    "suggestions": [],
+                    "brief": None,
                     "proposal": None,
                     "attempts": 0,
                     "status": "chatting",
@@ -112,7 +118,7 @@ async def chat(req: ChatRequest):
                 await graph.ainvoke(new_turn, config_for(thread_id))
         finally:
             await robot.send_to_apps({"type": "agent_status", "thread_id": thread_id,
-                                      "stage": "done", "text": ""})
+                                      "stage": "done", "text": "", "brief": None, "attempt": 0})
         return await chat_view(thread_id)
 
 

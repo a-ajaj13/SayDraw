@@ -22,29 +22,32 @@ the current drawing and forgets all chats. Use `uv run fastapi run app/main.py` 
 
 ```bash
 OPENROUTER_API_KEY=sk-or-...
-LLM_MODEL=<model id from openrouter.ai/models>
-# LLM_STRUCTURED_OUTPUT=false   # if your model doesn't support response_format json_schema
-# LLM_MAX_TOKENS=8000
-# MAX_SVG_ATTEMPTS=3
+LLM_CHAT_MODEL=<fast, cheap model id from openrouter.ai/models>   # the interview
+LLM_DRAW_MODEL=<stronger reasoning model id>                      # writes the SVG (empty = chat model)
+# LLM_STRUCTURED_OUTPUT=false   # if your models don't support response_format json_schema
 ```
 
 ## The chat flow (LangGraph, `app/graph.py`)
 
 ```mermaid
 graph TD;
-    __start__ --> chat;
-    chat -.->|just talking / LLM error| __end__;
-    chat -.->|svg| check_svg;
-    check_svg -.->|broken svg, tries left: SVG_ERROR| chat;
+    __start__ --> interview;
+    interview -.->|question / small talk / LLM error| __end__;
+    interview -.->|ready: brief| generate;
+    generate -.->|svg| check_svg;
+    generate -.->|LLM error| __end__;
+    check_svg -.->|broken svg, tries left: SVG_ERROR| generate;
     check_svg -.->|broken 3 times| __end__;
     check_svg -.->|ok| review;
     review -.->|approve| send;
-    review -.->|revise: new chat message| chat;
+    review -.->|revise: new chat message| interview;
     review -.->|reject| __end__;
     send -.->|robot gone meanwhile| review;
     send -.->|sent| __end__;
 ```
 
+`interview` runs on the fast chat model: it asks up to 2-3 questions (with tappable `suggestions`)
+and then writes a one-line `brief`. `generate` runs on the reasoning model and is the slow 30–60 s part.
 `review` is a LangGraph `interrupt`: the graph is saved there per `thread_id` until the app calls
 `/chat/approve` or `/chat/reject`, or sends a new message (= "change it like this").
 
@@ -55,16 +58,20 @@ Every `/chat*` call returns the same chat view:
 ```json
 {
   "thread_id": "…",
-  "status": "chatting | awaiting_approval | sent | rejected | failed | error",
+  "status": "chatting | generating | awaiting_approval | sent | rejected | failed | error",
   "reply": "latest assistant message (markdown)",
+  "suggestions": ["tappable", "chips"],
+  "brief": null,
   "proposal": null,
   "messages": [{"role": "user", "text": "…"}, {"role": "assistant", "text": "…"}]
 }
 ```
 
 `proposal` is only set while `status == "awaiting_approval"`:
-`{"id", "svg", "strokes", "stroke_count", "point_count", "draw_length_m", "travel_length_m", "canvas_width", "canvas_height"}`.
+`{"id", "title", "svg", "strokes", "stroke_count", "point_count", "draw_length_m", "travel_length_m", "est_minutes", "canvas_width", "canvas_height"}`.
 Its strokes are exactly what will be drawn (same conversion as `/svg/preview`).
+`suggestions` are chips for the latest assistant message: tapping one just sends its text as a `/chat` message.
+`generating` only shows up in `GET /chat/{id}` while a `POST /chat` is still drawing.
 
 | Call | Body | Errors |
 |---|---|---|
@@ -74,8 +81,9 @@ Its strokes are exactly what will be drawn (same conversion as `/svg/preview`).
 | `GET /chat/{thread_id}` | | 404 (chats live in memory and are gone after a restart) |
 
 LLM problems come back as `200` with `status: "error"` and the reason in `reply`.
-Not streamed: one LLM call can take 10–60 s. Progress arrives on `/ws/app` as
-`{"type": "agent_status", "thread_id", "stage": "thinking|validating|retrying|done", "text"}`.
+Not streamed: a `POST /chat` that ends up drawing takes 30–90 s. Progress arrives on `/ws/app` as
+`{"type": "agent_status", "thread_id", "stage", "text", "brief", "attempt"}` with stage
+`interviewing → planning → sketching → checking (→ fixing → checking) → done`.
 
 ## Files
 
@@ -84,8 +92,8 @@ Not streamed: one LLM call can take 10–60 s. Progress arrives on `/ws/app` as
 | `app/main.py` | endpoints, the robot and app WebSockets, the message protocol (see its top comment) |
 | `app/robot.py` | the link to the robot: bridge socket, status, send goal / cancel, app sockets |
 | `app/chat.py` | the `/chat` endpoints |
-| `app/graph.py` | the LangGraph chat flow: state, nodes, interrupt for approval |
-| `app/llm.py` | the OpenRouter call (answer `{reply, svg}`, parsed defensively) and the system prompt with the SVG rules |
+| `app/graph.py` | the LangGraph chat flow: state, nodes, interrupt for approval, draw-time estimate |
+| `app/llm.py` | the two OpenRouter calls (interviewer + artist), their prompts and defensive parsing |
 | `app/svg_to_strokes.py` | SVG → strokes in metres, strict validation |
 | `app/config.py` | settings, overridable from `backend/.env` (gitignored) |
 

@@ -117,6 +117,25 @@ def svg_to_strokes(svg_text, canvas_width, canvas_height, step=0.003, margin=0.0
     return strokes
 
 
+def join_strokes(strokes):
+    """The pen can't lift: chain every stroke into ONE, always going to the nearest stroke end next
+    (a stroke can be drawn backwards). The jumps between strokes become drawn straight lines."""
+    if len(strokes) <= 1:
+        return strokes
+    line = [list(q) for q in strokes[0]]
+    rest = [s for s in strokes[1:]]
+    while rest:
+        end = line[-1]
+        i, flip = min(((i, flip) for i in range(len(rest)) for flip in (False, True)),
+                      key=lambda c: math.dist(end, rest[c[0]][-1] if c[1] else rest[c[0]][0]))
+        nxt = rest.pop(i)
+        nxt = nxt[::-1] if flip else nxt
+        if math.dist(end, nxt[0]) <= MIN_GAP:
+            nxt = nxt[1:]
+        line += [list(q) for q in nxt]
+    return [line]
+
+
 def stroke_stats(strokes):
     """Counts and lengths (metres): pen down = drawing, pen up = travel between strokes."""
     draw = 0.0

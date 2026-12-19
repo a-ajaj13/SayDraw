@@ -11,13 +11,16 @@ class Settings(BaseSettings):
     app_name: str = "SayDraw backend"
     app_version: str = "0.1.0"
 
-    # ---------- LLM (chat -> SVG), through OpenRouter ----------
-    # put these in backend/.env:  OPENROUTER_API_KEY=...   LLM_MODEL=<model id from openrouter.ai/models>
+    # ---------- LLM, through OpenRouter (see .env.example) ----------
     openrouter_api_key: str | None = None
-    llm_model: str = ""
-    llm_structured_output: bool = True   # set False if your model doesn't support response_format json_schema
-    llm_max_tokens: int = 8000
-    max_svg_attempts: int = 3            # LLM tries per message before giving up on a broken SVG
+    llm_chat_model: str = ""             # fast + cheap: the interview (asks what to draw)
+    llm_draw_model: str = ""             # stronger reasoning: writes the SVG ("" = use the chat model)
+    llm_structured_output: bool = True   # set False if your models don't support response_format json_schema
+    llm_max_tokens: int = 16000
+    max_svg_attempts: int = 3            # tries per drawing before giving up on a broken SVG
+
+    # ---------- robot ----------
+    pen_fixed: bool = False              # the pen can't lift (no servo): every drawing becomes ONE line
 
 
 settings = Settings()
