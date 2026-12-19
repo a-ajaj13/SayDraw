@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "SayDraw",
+    "slug": "saydraw",
+    "scheme": "saydraw",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07060B",
+    "android": {
+      "package": "com.saydraw.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0915",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "./plugins/withKotlinInProcess",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 132,
+          "backgroundColor": "#07060B"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true,
+            "buildArchs": ["arm64-v8a"]
+          }
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SayDraw listens so you can describe a drawing out loud.",
+          "speechRecognitionPermission": "SayDraw turns your voice into a drawing request.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "91eef22a-a593-47b1-8462-0850097b61c4"
+      }
+    },
+    "owner": "kedo_ha331"
+  }
+}
