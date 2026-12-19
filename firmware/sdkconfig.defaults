@@ -1,0 +1,14 @@
+# Wi-Fi name/password and the agent IP are NOT here: set them in menuconfig -> micro-ROS Settings.
+# They are saved in sdkconfig, which git ignores.
+CONFIG_IDF_TARGET="esp32"
+CONFIG_MICRO_ROS_ESP_XRCE_DDS_MIDDLEWARE=y
+CONFIG_MICRO_ROS_ESP_NETIF_WLAN=y
+CONFIG_MICRO_ROS_AGENT_PORT="8888"
+
+# 1 ms scheduler tick, so the 100 Hz control loop runs on time
+CONFIG_FREERTOS_HZ=1000
+
+# 1.5 MB app partition (micro-ROS + Wi-Fi is close to the default 1 MB). Fits a 2 MB flash too.
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=4096
